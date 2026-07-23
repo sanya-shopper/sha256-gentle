@@ -1,0 +1,13 @@
+# build products
+/build/
+
+# LaTeX intermediates (the built PDF is kept, the aux files are not)
+doc/*.aux
+doc/*.log
+doc/*.out
+doc/*.bbl
+doc/*.blg
+doc/*.toc
+doc/*.fls
+doc/*.fdb_latexmk
+doc/*.synctex.gz

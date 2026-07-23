@@ -1,0 +1,256 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{codebg}{gray}{0.96}
+\definecolor{kw}{RGB}{0,80,160}
+\definecolor{cmt}{RGB}{100,120,100}
+\definecolor{str}{RGB}{160,60,60}
+
+\lstset{
+  language=C,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{kw}\bfseries,
+  commentstyle=\color{cmt}\itshape,
+  stringstyle=\color{str},
+  numbers=none,
+  frame=single,
+  rulecolor=\color{codebg},
+  showstringspaces=false,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+\newcommand{\word}[1]{\mathtt{#1}}
+\newcommand{\Sig}{\Sigma}
+
+\title{\textbf{A Gentle Introduction to SHA-256}\\[2pt]
+       \large its padding, its endianness, and a two-variable round}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+SHA-256 is small enough to hold in your head, yet two of its corners reliably
+trip people up: how it swallows a message whose length is \emph{not} a whole
+number of bytes, and how big-endian byte order weaves through every step. This
+note walks through the algorithm gently, lingers on those two corners, and
+then rewrites the compression round in a form that keeps only \emph{two}
+running words instead of the usual eight. Everything here matches the
+companion C code, whose correctness is pinned to the published test vectors of
+FIPS~180-4 and the NIST validation program~\cite{fips180-4,shavs,cavp,rfc6234}.
+\end{abstract}
+
+\section{The shape of the thing}
+
+SHA-256 maps a message of any length $L$ with $0 \le L < 2^{64}$ \emph{bits} to
+a 256-bit digest. It is an iterated (Merkle--Damg{\aa}rd) hash
+\cite{merkle1989,damgard1989,handbook}: the message is padded to a multiple of
+512 bits, chopped into 512-bit blocks $M^{(1)},\dots,M^{(N)}$, and folded into
+a 256-bit \emph{chaining value} one block at a time,
+\[
+  H^{(0)} = \text{IV}, \qquad
+  H^{(i)} = \operatorname{compress}\!\big(H^{(i-1)}, M^{(i)}\big),
+\]
+with the final $H^{(N)}$ emitted as the digest. The chaining value is eight
+32-bit words $H_0,\dots,H_7$; the initial value is the fractional parts of the
+square roots of the first eight primes, and the 64 round constants $K_t$ are
+the cube roots of the first 64 primes~\cite[\S4.2.2, \S5.3.3]{fips180-4}. Two
+pieces deserve slow attention before we open up \texttt{compress}: padding and
+byte order.
+
+\section{Padding, and arbitrary bit lengths}
+
+The message is measured in \emph{bits}, not bytes. Padding appends exactly one
+\texttt{1} bit, then the fewest \texttt{0} bits needed, then the length $L$ as
+a 64-bit big-endian integer, so that the total is a multiple of
+512~\cite[\S5.1.1]{fips180-4}:
+\[
+  \underbrace{M}_{L\ \text{bits}} \;\Vert\; \texttt{1}
+  \;\Vert\; \underbrace{\texttt{0}\cdots\texttt{0}}_{k\ \text{bits}}
+  \;\Vert\; \underbrace{\langle L\rangle_{64}}_{\text{length}},
+  \qquad L + 1 + k \equiv 448 \pmod{512}.
+\]
+Because $k$ can be as small as $0$, a message that already ends $448 \bmod 512$
+forces an \emph{extra} whole padding block. The companion code handles this
+with a single ``is there room for the length?'' check.
+
+\paragraph{Whole bytes are the easy case.} If $L$ is a multiple of 8 the
+\texttt{1} bit and its seven trailing zeros form the byte \texttt{0x80}, which
+is why byte-oriented implementations everywhere pad with \texttt{0x80}. That is
+all \lstinline|sha256_final| does.
+
+\paragraph{The general case: $L \not\equiv 0 \pmod 8$.} SHA-256 is genuinely
+defined on bit strings, and the validation program tests bit-oriented messages
+explicitly~\cite{shavs}. Suppose the final partial byte carries $n \in
+\{1,\dots,7\}$ message bits in its \emph{high-order} positions (most
+significant bit first). We must keep those $n$ bits, drop the rest, and place
+the terminating \texttt{1} bit immediately after them. Following the reference
+code of RFC~6234~\cite{rfc6234}, this is two small lookup tables:
+\[
+  \text{pad byte} \;=\; \big(\word{lastbyte} \mathbin{\&} \word{mask}[n]\big)
+                        \;\big|\; \word{mark}[n],
+\]
+where $\word{mask}[n]$ keeps the top $n$ bits and $\word{mark}[n]$ is the lone
+\texttt{1} bit in position $7-n$. The library exposes exactly this:
+
+\begin{lstlisting}
+/* Feed whole bytes with sha256_update(), then finish with the
+   trailing n in {1..7} bits packed into the top of `lastbyte'. */
+void sha256_final_bits(sha256_ctx *ctx, uint8_t lastbyte,
+                       unsigned nbits, uint8_t out[32]);
+\end{lstlisting}
+
+\noindent Crucially, the 64-bit length field records the \emph{true} bit count
+$L$, including that fractional byte --- not the number of bytes fed. Getting
+this wrong is the classic bit-length bug, and it is exactly what the
+bit-oriented Known-Answer Tests catch~\cite{shavs,cavp}.
+
+\section{Endianness, once and for all}
+
+SHA-256 is big-endian from top to bottom, and the confusion is always about
+\emph{which} conversion happens \emph{where}. There are only two:
+
+\begin{enumerate}
+  \item \textbf{Message $\to$ schedule.} Each 512-bit block is read as sixteen
+  32-bit words $W_0,\dots,W_{15}$, most-significant byte first
+  \cite[\S6.2]{fips180-4}:
+  \[
+    W_t = (b_{4t}\!\ll\!24)\;|\;(b_{4t+1}\!\ll\!16)\;|\;
+          (b_{4t+2}\!\ll\!8)\;|\;b_{4t+3}.
+  \]
+  \item \textbf{State $\to$ digest.} The eight output words are serialized the
+  same way, $H_0$ first, most-significant byte first.
+\end{enumerate}
+
+If you write these shifts out by hand --- as the companion code does --- the
+result is \emph{host-independent}: it produces identical bytes on a
+little-endian laptop and a big-endian mainframe, with no \verb|#ifdef| and no
+\texttt{htonl}. The tempting shortcut of \texttt{memcpy}-ing four bytes into a
+\texttt{uint32\_t} is precisely what makes code non-portable, because it bakes
+in the host's byte order. The length field in \S2 obeys the same big-endian
+rule.
+
+\section{The round: eight variables, or really two}
+
+Inside \texttt{compress}, the block first grows into a 64-word \emph{message
+schedule}:
+\[
+  W_t = \sigma_1(W_{t-2}) + W_{t-7} + \sigma_0(W_{t-15}) + W_{t-16},
+  \qquad 16 \le t < 64,
+\]
+(additions modulo $2^{32}$), with the small sigmas
+$\sigma_0(x)=\operatorname{ROTR}^{7}x\oplus\operatorname{ROTR}^{18}x\oplus
+\operatorname{SHR}^{3}x$ and
+$\sigma_1(x)=\operatorname{ROTR}^{17}x\oplus\operatorname{ROTR}^{19}x\oplus
+\operatorname{SHR}^{10}x$.
+
+The textbook round then keeps eight working variables $a,b,c,d,e,f,g,h$ and, at
+each step $t$,
+\begin{align*}
+  T_1 &= h + \Sig_1(e) + \operatorname{Ch}(e,f,g) + K_t + W_t, &
+  T_2 &= \Sig_0(a) + \operatorname{Maj}(a,b,c), \\
+  (a,b,c,d) &\leftarrow (T_1+T_2,\;a,\;b,\;c), &
+  (e,f,g,h) &\leftarrow (d+T_1,\;e,\;f,\;g),
+\end{align*}
+with the big sigmas $\Sig_0(x)=\operatorname{ROTR}^{2}x\oplus
+\operatorname{ROTR}^{13}x\oplus\operatorname{ROTR}^{22}x$ and
+$\Sig_1(x)=\operatorname{ROTR}^{6}x\oplus\operatorname{ROTR}^{11}x\oplus
+\operatorname{ROTR}^{25}x$~\cite[\S4.1.2, \S6.2]{fips180-4}.
+
+\paragraph{The observation.} Six of those eight updates are a conveyor belt.
+Look at the assignments: $b,c,d$ are just the last three values of $a$, and
+$f,g,h$ are the last three values of $e$. Only two words are ever genuinely
+computed --- the new $a$ and the new $e$. Writing $a_t$ for the value of $a$
+after round $t$ (and $e_t$ likewise), the whole round collapses to two
+recurrences with a \emph{four-step lookback}:
+\[
+\boxed{
+\begin{aligned}
+  T_1 &= e_{t-4} + \Sig_1(e_{t-1}) + \operatorname{Ch}(e_{t-1},e_{t-2},e_{t-3})
+         + K_t + W_t, \\
+  T_2 &= \Sig_0(a_{t-1}) + \operatorname{Maj}(a_{t-1},a_{t-2},a_{t-3}), \\
+  e_t &= a_{t-4} + T_1, \qquad
+  a_t = T_1 + T_2.
+\end{aligned}}
+\]
+The dictionary between the two pictures is immediate:
+\[
+  (b,c,d) = (a_{t-1},a_{t-2},a_{t-3}), \qquad
+  h = e_{t-4}, \qquad (f,g) = (e_{t-1},e_{t-2}).
+\]
+Only the seed and the harvest need care. The eight incoming chaining words
+prime a four-deep history of each sequence, and the eight outgoing words are
+just the last four of each:
+\[
+  (a_{-1},a_{-2},a_{-3},a_{-4}) = (H_0,H_1,H_2,H_3), \quad
+  (e_{-1},e_{-2},e_{-3},e_{-4}) = (H_4,H_5,H_6,H_7),
+\]
+\[
+  H_{0..3} \mathrel{+}= (a_{63},a_{62},a_{61},a_{60}), \quad
+  H_{4..7} \mathrel{+}= (e_{63},e_{62},e_{61},e_{60}).
+\]
+This is not an optimization so much as a clarification: it makes visible that
+SHA-256's round is two coupled 32-bit recurrences, and it is what the companion
+code implements. Keeping two little arrays and indexing four back reads more
+honestly than shuffling eight variables:
+
+\begin{lstlisting}
+for (t = 0; t < 64; t++) {
+    uint32_t *A = a + 4 + t;   /* A[-1..-4] = a_{t-1..t-4} */
+    uint32_t *E = e + 4 + t;
+    uint32_t T1 = E[-4] + BSIG1(E[-1]) + CH(E[-1],E[-2],E[-3]) + K[t] + W[t];
+    uint32_t T2 = BSIG0(A[-1]) + MAJ(A[-1],A[-2],A[-3]);
+    E[0] = A[-4] + T1;   /* new e */
+    A[0] = T1 + T2;      /* new a */
+}
+\end{lstlisting}
+
+\section{Test vectors and correctness}
+
+Correctness for a hash is not a matter of opinion: there are published
+Known-Answer Tests, and an implementation either reproduces them bit-for-bit or
+it is wrong. The companion test suite asserts the classic vectors and then
+cross-checks a second, independent implementation over a wide sweep of lengths.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Message & Length & Digest (first 16 hex) \\
+\midrule
+\texttt{""} (empty)             & 0 bits       & \texttt{e3b0c442\,98fc1c14} \\
+\texttt{"abc"}                  & 24 bits      & \texttt{ba7816bf\,8f01cfea} \\
+\texttt{"abcdbcde}$\ldots$\texttt{nopq"} & 448 bits & \texttt{248d6a61\,d20638b8} \\
+$10^6 \times$ \texttt{"a"}      & 8{,}000{,}000 bits & \texttt{cdc76e5c\,9914fb92} \\
+\bottomrule
+\end{tabular}
+\caption{Published SHA-256 vectors used as hard assertions~\cite{fips180-4,rfc6234}.}
+\end{table}
+
+The bit-oriented behavior of \S2 is exercised directly: the test hashes every
+bit length from $0$ to $1100$ --- the overwhelming majority \emph{not} multiples
+of eight, and many straddling the 512-bit block boundary --- and compares the
+library against an independent reference that pads at bit granularity and uses
+the textbook eight-variable round. Because the two share no code and use
+different round formulations, agreement across a thousand-plus lengths is
+strong evidence against both endianness slips and off-by-one padding errors.
+This mirrors the structure of the NIST validation suites, which combine
+Known-Answer Tests (including a bit-oriented set) with the iterative Monte
+Carlo test~\cite{shavs,cavp}. Finally, the suite is run under
+\texttt{valgrind} to confirm the buffering logic reads and writes no memory it
+should not.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}
