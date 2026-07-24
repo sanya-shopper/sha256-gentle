@@ -60,3 +60,115 @@
   pages   = {428--446},
   year    = {1990}
 }
+
+@techreport{fips140-3,
+  author      = {{National Institute of Standards and Technology}},
+  title       = {Security Requirements for Cryptographic Modules},
+  number      = {{FIPS PUB} 140-3},
+  institution = {U.S. Department of Commerce},
+  year        = {2019},
+  doi         = {10.6028/NIST.FIPS.140-3},
+  note        = {Module (CMVP) validation requires CAVP algorithm certificates
+                 obtained via SHAVS testing.}
+}
+
+@misc{nessie,
+  author       = {{NESSIE Consortium (COSIC, KU Leuven)}},
+  title        = {{NESSIE} Test Vectors for Hash Functions ({SHA}-256/384/512)},
+  year         = {2003},
+  howpublished = {\url{https://www.cosic.esat.kuleuven.be/nessie/testvectors/}},
+  note         = {Independent third-party known-answer vectors, useful as a
+                  cross-check against the NIST set.}
+}
+
+@misc{wycheproof,
+  author       = {{Project Wycheproof contributors}},
+  title        = {Project Wycheproof: testing crypto libraries against known attacks},
+  year         = {2024},
+  howpublished = {\url{https://github.com/C2SP/wycheproof}},
+  note         = {Covers {HMAC}-{SHA}-256 and {SHA}-256 as used inside signature
+                  schemes; it does \emph{not} ship plain unkeyed {SHA}-256
+                  digest vectors.}
+}
+
+@article{mouha2018,
+  author  = {N. Mouha and M. S. Raunak and D. R. Kuhn and R. Kacker},
+  title   = {Finding Bugs in Cryptographic Hash Function Implementations},
+  journal = {IEEE Transactions on Reliability},
+  volume  = {67},
+  number  = {3},
+  pages   = {870--884},
+  year    = {2018},
+  doi     = {10.1109/TR.2018.2847247},
+  note    = {Bit-Contribution and Bit-Exclusion tests; documents
+             length/padding-class bugs that surface only at specific lengths.
+             IACR ePrint 2017/891.}
+}
+
+@inproceedings{hacl,
+  author    = {J.-K. Zinzindohou{\'e} and K. Bhargavan and J. Protzenko and
+               B. Beurdouche},
+  title     = {{HACL*}: A Verified Modern Cryptographic Library},
+  booktitle = {Proc. 2017 ACM SIGSAC Conf. on Computer and Communications
+               Security (CCS '17)},
+  year      = {2017},
+  doi       = {10.1145/3133956.3134043},
+  note      = {Verified C for {SHA}-256/512 (functional correctness,
+               memory safety, constant-time). IACR ePrint 2017/536.}
+}
+
+@inproceedings{evercrypt,
+  author    = {J. Protzenko and B. Parno and A. Fromherz and C. Hawblitzel and
+               others},
+  title     = {{EverCrypt}: A Fast, Verified, Cross-Platform Cryptographic
+               Provider},
+  booktitle = {2020 IEEE Symposium on Security and Privacy (S\&P)},
+  year      = {2020},
+  note      = {Verified, agile {SHA}-2 in C and assembly.
+               IACR ePrint 2019/757; IEEE Xplore doc.\ 9152808.}
+}
+
+@inproceedings{s2nverif,
+  author    = {A. Chudnov and N. Collins and B. Cook and J. Dodds and
+               B. Huffman and C. MacC{\'a}rthaigh and S. Magill and E. Mertens
+               and E. Mullen and S. Tasiran and A. Tomb and E. Westbrook},
+  title     = {Continuous Formal Verification of {Amazon s2n}},
+  booktitle = {Computer Aided Verification (CAV 2018), LNCS 10982},
+  publisher = {Springer},
+  year      = {2018},
+  note      = {{Cryptol} specs + Galois {SAW} verify the {HMAC}/{SHA}-256 C
+               code in s2n, re-run in CI.}
+}
+
+@inproceedings{fiatcrypto,
+  author    = {A. Erbsen and J. Philipoom and J. Gross and R. Sloan and
+               A. Chlipala},
+  title     = {Simple High-Level Code for Cryptographic Arithmetic ---
+               With Proofs, Without Compromises},
+  booktitle = {2020 IEEE Symposium on Security and Privacy (S\&P)},
+  pages     = {1202--1219},
+  year      = {2019},
+  note      = {Verified generation of field-arithmetic primitives; a precedent
+               that proofs need not cost performance. IEEE Xplore doc.\ 8835346.}
+}
+
+@inproceedings{jasmin,
+  author    = {J. B. Almeida and M. Barbosa and G. Barthe and A. Blot and
+               B. Gr{\'e}goire and V. Laporte and T. Oliveira and H. Pacheco
+               and B. Schmidt and P.-Y. Strub},
+  title     = {{Jasmin}: High-Assurance and High-Speed Cryptography},
+  booktitle = {Proc. 2017 ACM SIGSAC Conf. on Computer and Communications
+               Security (CCS '17)},
+  year      = {2017},
+  doi       = {10.1145/3133956.3134078},
+  note      = {The libjade releases carry safety-proven {SHA}-256/512 and
+               {SHA}-3 through the Jasmin compiler's verified pipeline.}
+}
+
+@misc{awslc,
+  author       = {{Amazon Web Services}},
+  title        = {{AWS-LC} formal verification and {s2n-bignum}},
+  year         = {2024},
+  howpublished = {\url{https://github.com/awslabs/aws-lc-verification}},
+  note         = {{SHA}-2 and {HMAC} are within the {SAW}-verified algorithm set.}
+}

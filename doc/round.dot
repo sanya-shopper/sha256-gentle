@@ -1,0 +1,55 @@
+// The two-variable, four-step-lookback round.  Only a_t and e_t are computed;
+// b,c,d are older a's and f,g,h are older e's.
+//   T1 = e_{t-4} + Sigma1(e_{t-1}) + Ch(e_{t-1},e_{t-2},e_{t-3}) + K_t + W_t
+//   T2 = Sigma0(a_{t-1}) + Maj(a_{t-1},a_{t-2},a_{t-3})
+//   e_t = a_{t-4} + T1 ;  a_t = T1 + T2
+// Render:  dot -Tpdf round.dot -o round.pdf
+digraph round {
+    rankdir=LR;
+    bgcolor="transparent";
+    splines=spline;
+    ranksep=0.85;
+    nodesep=0.14;
+    node  [fontname="Helvetica", fontsize=11, penwidth=1.3];
+    edge  [arrowsize=0.7, color="#8a929b", penwidth=1.1];
+
+    // --- history columns (inputs to this round) ---
+    { rank=same;
+      node [shape=circle, fixedsize=true, width=0.5,
+            style=filled, fillcolor="#eaf1fb", color="#3f6fb0"];
+      a1 [label=<a<SUB>t−1</SUB>>]; a2 [label=<a<SUB>t−2</SUB>>];
+      a3 [label=<a<SUB>t−3</SUB>>]; a4 [label=<a<SUB>t−4</SUB>>];
+      node [fillcolor="#e7f5ec", color="#548235"];
+      e1 [label=<e<SUB>t−1</SUB>>]; e2 [label=<e<SUB>t−2</SUB>>];
+      e3 [label=<e<SUB>t−3</SUB>>]; e4 [label=<e<SUB>t−4</SUB>>];
+      node [shape=box, style=filled, fillcolor="#f2f2f2", color="#9aa4ad",
+            fixedsize=true, width=0.5, height=0.34];
+      Kt [label=<K<SUB>t</SUB>>]; Wt [label=<W<SUB>t</SUB>>];
+    }
+
+    // --- the two temporaries ---
+    node [shape=box, style="filled,rounded", fixedsize=false, width=0.7,
+          height=0.5, fillcolor="#fdece1", color="#c55a11"];
+    T2 [label=<T2 = Σ₀(a<SUB>t−1</SUB>) + Maj>];
+    T1 [label=<T1 = e<SUB>t−4</SUB> + Σ₁(e<SUB>t−1</SUB>) + Ch + K<SUB>t</SUB> + W<SUB>t</SUB>>];
+
+    // --- outputs ---
+    node [shape=doublecircle, fixedsize=true, width=0.5, height=0.5,
+          fillcolor="#eaf1fb", color="#1f4e79"];
+    at [label=<a<SUB>t</SUB>>];
+    node [fillcolor="#e7f5ec", color="#375623"];
+    et [label=<e<SUB>t</SUB>>];
+
+    // T2 uses the three most recent a's (Sigma0 + Maj)
+    a1->T2; a2->T2; a3->T2;
+    // T1 uses the four most recent e's (Ch on three, plus the "h" = e_{t-4})
+    e1->T1; e2->T1; e3->T1; e4->T1; Kt->T1; Wt->T1;
+
+    // outputs
+    T1->at [color="#c55a11"]; T2->at [color="#c55a11"];
+    T1->et [color="#c55a11"];
+    a4->et [color="#3f6fb0", label=<+>, fontcolor="#3f6fb0", fontname="Helvetica-Bold"];
+
+    label=<<FONT FACE="Helvetica" POINT-SIZE="11">Only a<SUB>t</SUB> and e<SUB>t</SUB> are computed; the lookback reaches back four steps (a<SUB>t−4</SUB>, e<SUB>t−4</SUB>).</FONT>>;
+    labelloc="b";
+}

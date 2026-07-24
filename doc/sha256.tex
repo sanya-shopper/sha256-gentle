@@ -4,8 +4,13 @@
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,calc,decorations.pathreplacing,arrows.meta,fit}
 \usepackage{listings}
 \usepackage[hidelinks]{hyperref}
+
+\graphicspath{{./}}
 
 \definecolor{codebg}{gray}{0.96}
 \definecolor{kw}{RGB}{0,80,160}
@@ -34,7 +39,7 @@
 \title{\textbf{A Gentle Introduction to SHA-256}\\[2pt]
        \large its padding, its endianness, and a two-variable round}
 \author{}
-\date{}
+\date{Last updated: July 23, 2026 --- Pacific Time (America/Los\_Angeles)}
 
 \begin{document}
 \maketitle
@@ -80,9 +85,35 @@ a 64-bit big-endian integer, so that the total is a multiple of
   \;\Vert\; \underbrace{\langle L\rangle_{64}}_{\text{length}},
   \qquad L + 1 + k \equiv 448 \pmod{512}.
 \]
-Because $k$ can be as small as $0$, a message that already ends $448 \bmod 512$
-forces an \emph{extra} whole padding block. The companion code handles this
-with a single ``is there room for the length?'' check.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\small,
+   seg/.style={draw, minimum height=10mm, inner sep=3pt, align=center,
+               outer sep=0pt}]
+  \node[seg, fill=blue!12,   minimum width=44mm] (msg)  {message $M$\\[-1pt]\footnotesize $L$ bits};
+  \node[seg, fill=black!72, text=white, minimum width=7mm, right=0pt of msg]   (one)   {\texttt{1}};
+  \node[seg, fill=black!7,   minimum width=28mm, right=0pt of one]  (zeros) {$k$ zero bits\\[-1pt]\footnotesize (fewest needed)};
+  \node[seg, fill=orange!25, minimum width=36mm, right=0pt of zeros](len)   {length $\langle L\rangle_{64}$\\[-1pt]\footnotesize 64-bit big-endian};
+  % total-length brace
+  \draw[decorate,decoration={brace,amplitude=5pt,mirror}]
+       ([yshift=-2mm]msg.south west) -- ([yshift=-2mm]len.south east)
+       node[midway,below=6pt]{total length $\equiv 0 \pmod{512}$};
+  % 448 mod 512 boundary marker
+  \draw[-{Stealth[length=5pt]}, thick, red!60!black]
+       ([yshift=9mm]zeros.north east) -- ([yshift=0.5pt]zeros.north east);
+  \node[above=9mm, align=center, red!60!black, font=\footnotesize]
+       at (zeros.north east) {byte 56 / bit\\ $\equiv 448 \pmod{512}$};
+\end{tikzpicture}
+\caption{Padding a message to a multiple of 512 bits: a single \texttt{1} bit,
+then the fewest \texttt{0} bits, then $L$ itself as a 64-bit big-endian
+integer. The length always occupies the last 64 bits of the final block.}
+\label{fig:pad}
+\end{figure}
+
+\noindent Because $k$ can be as small as $0$, a message that already ends
+$448 \bmod 512$ forces an \emph{extra} whole padding block. The companion code
+handles this with a single ``is there room for the length?'' check.
 
 \paragraph{Whole bytes are the easy case.} If $L$ is a multiple of 8 the
 \texttt{1} bit and its seven trailing zeros form the byte \texttt{0x80}, which
@@ -101,7 +132,40 @@ code of RFC~6234~\cite{rfc6234}, this is two small lookup tables:
                         \;\big|\; \word{mark}[n],
 \]
 where $\word{mask}[n]$ keeps the top $n$ bits and $\word{mark}[n]$ is the lone
-\texttt{1} bit in position $7-n$. The library exposes exactly this:
+\texttt{1} bit in position $7-n$.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+   cell/.style={draw, minimum size=9mm, inner sep=1pt, align=center, outer sep=0pt}]
+  \node[cell, fill=blue!16] (c7) {$m_7$};
+  \node[cell, fill=blue!16, right=0pt of c7] (c6) {$m_6$};
+  \node[cell, fill=blue!16, right=0pt of c6] (c5) {$m_5$};
+  \node[cell, fill=blue!16, right=0pt of c5] (c4) {$m_4$};
+  \node[cell, fill=blue!16, right=0pt of c4] (c3) {$m_3$};
+  \node[cell, fill=black!74, text=white, right=0pt of c3] (c2) {\texttt{1}};
+  \node[cell, fill=black!8,  right=0pt of c2] (c1) {\texttt{0}};
+  \node[cell, fill=black!8,  right=0pt of c1] (c0) {\texttt{0}};
+  \node[left=3mm of c7] {bit\ 7};
+  \node[right=3mm of c0] {bit\ 0};
+  \draw[decorate,decoration={brace,amplitude=4pt},blue!45!black]
+       (c7.north west) -- (c3.north east)
+       node[midway,above=5pt]{$n{=}5$ message bits $=\ \texttt{lastbyte}\,\&\,\texttt{mask}[5]$};
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror},red!55!black]
+       (c2.south west) -- (c2.south east)
+       node[midway,below=5pt]{$\texttt{mark}[5]$ (the terminating \texttt{1})};
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror}]
+       (c1.south west) -- (c0.south east)
+       node[midway,below=5pt]{zero pad};
+\end{tikzpicture}
+\caption{The final partial byte for a $5$-bit message (bit order is
+most-significant-first). The top $n$ bits are kept, the terminating \texttt{1}
+lands in position $7-n$, and the remaining low bits are cleared. This is the
+exact byte the $5$-bit test case checks.}
+\label{fig:partialbyte}
+\end{figure}
+
+\noindent The library exposes exactly this:
 
 \begin{lstlisting}
 /* Feed whole bytes with sha256_update(), then finish with the
@@ -132,6 +196,35 @@ SHA-256 is big-endian from top to bottom, and the confusion is always about
   same way, $H_0$ first, most-significant byte first.
 \end{enumerate}
 
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  by/.style={draw, fill=blue!12,  minimum width=19mm, minimum height=8.5mm, inner sep=1pt},
+  wd/.style={draw, fill=orange!22, minimum width=19mm, minimum height=8.5mm, inner sep=1pt}]
+  \node[by] (b0) {$b_{4t}$};
+  \node[by, right=0pt of b0] (b1) {$b_{4t+1}$};
+  \node[by, right=0pt of b1] (b2) {$b_{4t+2}$};
+  \node[by, right=0pt of b2] (b3) {$b_{4t+3}$};
+  \node[left=2mm of b0, align=right] {four input\\ bytes};
+  \node[wd, below=13mm of b0] (w0) {bits $31$--$24$};
+  \node[wd, right=0pt of w0] (w1) {bits $23$--$16$};
+  \node[wd, right=0pt of w1] (w2) {bits $15$--$8$};
+  \node[wd, right=0pt of w2] (w3) {bits $7$--$0$};
+  \node[left=2mm of w0, align=right] {32-bit word\\ $W_t$};
+  \draw[-{Stealth[length=5pt]}] (b0) -- (w0);
+  \draw[-{Stealth[length=5pt]}] (b1) -- (w1);
+  \draw[-{Stealth[length=5pt]}] (b2) -- (w2);
+  \draw[-{Stealth[length=5pt]}] (b3) -- (w3);
+  \node[right=6mm of b3, align=left, gray!30!black]
+       {most-significant\\ byte first ($\gg$)};
+\end{tikzpicture}
+\caption{Loading the message schedule is big-endian: the first byte supplies
+the \emph{top} eight bits of the word. Emitting the digest reverses exactly
+this. Because the code does these shifts by hand (not \texttt{memcpy}), the
+output is identical on little- and big-endian hosts.}
+\label{fig:endian}
+\end{figure}
+
 If you write these shifts out by hand --- as the companion code does --- the
 result is \emph{host-independent}: it produces identical bytes on a
 little-endian laptop and a big-endian mainframe, with no \verb|#ifdef| and no
@@ -153,6 +246,21 @@ $\sigma_0(x)=\operatorname{ROTR}^{7}x\oplus\operatorname{ROTR}^{18}x\oplus
 \operatorname{SHR}^{3}x$ and
 $\sigma_1(x)=\operatorname{ROTR}^{17}x\oplus\operatorname{ROTR}^{19}x\oplus
 \operatorname{SHR}^{10}x$.
+
+\begin{figure}[h]
+\centering
+\IfFileExists{schedule.pdf}{\includegraphics[width=\linewidth]{schedule.pdf}}%
+  {\fbox{\parbox{0.85\linewidth}{\centering\ttfamily\small schedule.pdf not
+   built --- run \mbox{dot -Tpdf schedule.dot -o schedule.pdf} (needs graphviz)}}}
+\caption{The message-schedule recurrence as a dependency graph (rendered from
+\texttt{doc/schedule.dot}). Blue nodes $W_0\ldots W_{15}$ are read directly
+from the block; orange nodes are computed. Each new word pulls from four
+earlier words --- two through the small sigmas ($\sigma_1$ on $W_{t-2}$,
+$\sigma_0$ on $W_{t-15}$) and two verbatim ($W_{t-7}$, $W_{t-16}$) --- so a
+16-word window slides rightward, and freshly computed words (e.g.\ $W_{16}$)
+immediately feed later ones ($W_{18}$).}
+\label{fig:schedule}
+\end{figure}
 
 The textbook round then keeps eight working variables $a,b,c,d,e,f,g,h$ and, at
 each step $t$,
@@ -215,12 +323,83 @@ for (t = 0; t < 64; t++) {
 }
 \end{lstlisting}
 
-\section{Test vectors and correctness}
+\begin{figure}[h]
+\centering
+\IfFileExists{round.pdf}{\includegraphics[width=0.96\linewidth]{round.pdf}}%
+  {\fbox{\parbox{0.85\linewidth}{\centering\ttfamily\small round.pdf not built
+   --- run \mbox{dot -Tpdf round.dot -o round.pdf} (needs graphviz)}}}
+\caption{One round as a data-flow graph (rendered from \texttt{doc/round.dot}).
+Of the eight ``working variables,'' only $a_t$ and $e_t$ are ever computed; the
+rest are just older $a$'s and $e$'s. The dependencies reach back exactly four
+steps, which is why the code keeps two four-deep histories and indexes back
+into them.}
+\label{fig:round}
+\end{figure}
+
+\section{How to verify a SHA-256 implementation}
 
 Correctness for a hash is not a matter of opinion: there are published
 Known-Answer Tests, and an implementation either reproduces them bit-for-bit or
-it is wrong. The companion test suite asserts the classic vectors and then
-cross-checks a second, independent implementation over a wide sweep of lengths.
+it is wrong. The sound way to gain confidence is defense in depth --- a ladder
+of checks where each rung catches a different failure class, and the cheap
+rungs run first.
+
+\begin{description}
+  \item[1.\ Published known-answer tests (KATs).] Fixed vectors from
+    FIPS~180-4~\cite{fips180-4}, the RFC~6234 test cases~\cite{rfc6234}, and the
+    NIST CAVP \texttt{SHA256ShortMsg}/\texttt{SHA256LongMsg} response
+    files~\cite{cavp}. Cross-check against an independent set such as
+    NESSIE~\cite{nessie} so a single transcription error cannot pass unnoticed.
+    KATs pin down the round constants, initial value, schedule, compression
+    function, and big-endian output --- necessary, but weak on their own: a
+    handful of vectors can pass while boundary logic is quietly broken.
+  \item[2.\ Monte Carlo test (MCT).] The SHAVS procedure feeds the digest back
+    as input over many pseudorandom iterations~\cite{shavs}, exercising the
+    state far more densely than static vectors and exposing carry, buffering,
+    and re-initialization bugs.
+  \item[3.\ Boundary and bit-oriented tests.] The CAVP bit-oriented
+    vectors~\cite{cavp}, plus lengths deliberately placed around the padding
+    cliff --- $0$, $55$, $56$, $64$ bytes --- and non-byte-aligned bit lengths.
+    This rung catches the classic bugs: padding off-by-ones, a mis-encoded or
+    truncated 64-bit big-endian length field, endianness slips, and
+    length-counter overflow on huge inputs. Mouha \emph{et al.}\ show that
+    exactly these length-dependent bugs survive for years unless tested at the
+    right lengths, and give a systematic Bit-Contribution/Bit-Exclusion
+    methodology for finding them~\cite{mouha2018}.
+  \item[4.\ Differential and fuzz testing.] Compare the digest byte-for-byte
+    against trusted references --- OpenSSL, GNU coreutils \texttt{sha256sum},
+    Python \texttt{hashlib} --- over a large corpus with property-based
+    generation (random lengths, one-shot vs streaming, adversarial chunk
+    splits). A differential oracle turns ``does it match?'' into an
+    automatically checkable invariant and is especially good at
+    \lstinline|update()|-state bugs.
+  \item[5.\ Memory-safety and side-channel tooling.] Run under
+    AddressSanitizer / MemorySanitizer / UBSan and \texttt{valgrind}, and check
+    constant-timedness. Passing every KAT says nothing about an out-of-bounds
+    read on an unaligned tail or data-dependent timing.
+  \item[6.\ Formal methods (optional, highest assurance).] Borrow from, or
+    adopt, verified implementations: HACL*/EverCrypt prove functional
+    correctness, memory safety, and constant-time for SHA-2 in
+    F*~\cite{hacl,evercrypt}; Jasmin/libjade carry the same guarantees down to
+    high-speed assembly~\cite{jasmin}; and the SAW/Cryptol approach verifies
+    HMAC-SHA-256 in Amazon s2n continuously in CI~\cite{s2nverif}. These give
+    all-inputs guarantees that sampled testing cannot, and --- as
+    Fiat-Crypto demonstrates --- need not cost performance~\cite{fiatcrypto,awslc}.
+    Where regulation applies, CAVP algorithm certificates (earned via SHAVS)
+    are the precondition for FIPS~140-3 module validation~\cite{fips140-3}.
+\end{description}
+
+\noindent (Project Wycheproof is often reached for here; note it targets
+HMAC-SHA-256 and signature-embedded uses, not plain unkeyed SHA-256
+digests~\cite{wycheproof}.)
+
+\subsection{What the companion suite checks}
+
+The companion test suite occupies rungs 1, 3, 4, and 5 of that ladder: it
+asserts the classic vectors, then cross-checks a second, independent
+implementation over a wide sweep of lengths, and runs clean under
+\texttt{valgrind}. It does not attempt the official CAVP Monte Carlo run or
+formal proof --- those are the natural next rungs for a production library.
 
 \begin{table}[h]
 \centering
