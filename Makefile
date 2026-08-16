@@ -14,7 +14,7 @@ LDFLAGS ?=
 # BUILD_TARGET_PREFIX comes from ~/.zshenv; the default keeps this
 # working when it is unset, e.g. in a non-interactive shell.
 BUILD_TARGET_PREFIX ?= /Users/thv/Claude/Projects
-BUILD   := $(BUILD_TARGET_PREFIX)/buildoutput/256-sha-gentle
+BUILD   := $(BUILD_TARGET_PREFIX)/_buildoutput/256-sha-gentle
 SRC     := src/sha256.c
 HDR     := src/sha256.h
 STATIC  := $(BUILD)/libsha256.a
