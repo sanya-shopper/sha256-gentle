@@ -9,7 +9,8 @@ form rather than the usual eight rolling working variables. The textbook round
 shuffles `a,b,c,d,e,f,g,h` every step, but six of those eight assignments are
 just a conveyor belt — `b,c,d` are older `a`s and `f,g,h` are older `e`s. Only
 two words are genuinely computed each round, so the code keeps two little
-arrays and indexes four back. See [`doc/sha256.pdf`](doc/) for the derivation.
+arrays and indexes four back. See [`doc/sha256.pdf`](doc/sha256.pdf) for the
+derivation.
 
 ## Layout
 
@@ -17,19 +18,27 @@ arrays and indexes four back. See [`doc/sha256.pdf`](doc/) for the derivation.
 src/sha256.h        public API
 src/sha256.c        the implementation (the interesting part is compress())
 test/sha256_test.c  test suite (published vectors + independent cross-check)
-doc/sha256.tex      the write-up; build with `make -C doc` -> doc/sha256.pdf
+doc/sha256.tex      the write-up; `make doc` rebuilds doc/sha256.pdf
+doc/sha256.pdf      the built write-up, checked in as the repo's product
 doc/refs.bib        bibliography
 doc/refs/           local copies of the referenced PDFs (FIPS 180-4, SHAVS, RFC 6234)
-Makefile            builds libsha256.a, libsha256.so, and the tests
+Makefile            builds libsha256.a, libsha256.so, the tests, and the doc
 ```
 
 ## Build
 
 ```sh
-make            # -> build/libsha256.a, build/libsha256.so, build/sha256_test
+make            # -> libsha256.a, libsha256.so, sha256_test
 make check      # build and run the test suite
 make memcheck   # run the tests under valgrind
+make doc        # rebuild doc/sha256.pdf (needs pdflatex, bibtex, graphviz)
 ```
+
+Build products land out of tree, in `../_buildoutput/256-sha-gentle/`
+(overridable via `BUILD_TARGET_PREFIX`); the working tree holds only source.
+The one exception is `doc/sha256.pdf`: `make doc` builds it out of tree too,
+then copies the finished PDF back, because the write-up is part of what the
+repo ships.
 
 Requires a C99 compiler and `make`. `make memcheck` additionally needs
 `valgrind`. The library itself is freestanding C99 with no dependencies beyond
@@ -59,7 +68,8 @@ sha256_update(&ctx, bytes, nbytes);
 sha256_final_bits(&ctx, lastbyte, nbits, digest);   /* nbits in 0..7 */
 ```
 
-Link with `-Lbuild -lsha256` (static) or against `build/libsha256.so`.
+Link with `-L../_buildoutput/256-sha-gentle -lsha256` (static) or against
+`../_buildoutput/256-sha-gentle/libsha256.so`.
 
 ## Correctness
 

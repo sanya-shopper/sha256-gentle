@@ -1,6 +1,3 @@
-# build products
-/build/
-
 # LaTeX intermediates (the built PDF is kept, the aux files are not)
 doc/*.aux
 doc/*.log

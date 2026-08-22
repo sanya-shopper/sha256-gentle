@@ -3,6 +3,7 @@
 #   make            build static + shared libs and the test binary
 #   make check      build and run the test suite
 #   make memcheck   run the test suite under valgrind (no leaks / errors)
+#   make doc        rebuild doc/sha256.pdf (needs pdflatex, bibtex, graphviz)
 #   make clean      remove build products
 
 CC      ?= cc
@@ -21,7 +22,7 @@ STATIC  := $(BUILD)/libsha256.a
 SHARED  := $(BUILD)/libsha256.so
 TEST    := $(BUILD)/sha256_test
 
-.PHONY: all check memcheck clean
+.PHONY: all check memcheck doc clean
 
 all: $(STATIC) $(SHARED) $(TEST)
 
@@ -44,14 +45,40 @@ $(TEST): test/sha256_test.c $(STATIC)
 	$(CC) $(CFLAGS) test/sha256_test.c $(STATIC) -o $@ $(LDFLAGS)
 
 check: $(TEST)
-	./$(TEST)
+	$(TEST)
 
 memcheck: $(TEST)
 	valgrind --error-exitcode=1 --leak-check=full --show-leak-kinds=all \
-	         --track-origins=yes ./$(TEST)
+	         --track-origins=yes $(TEST)
 
 $(BUILD):
 	mkdir -p $(BUILD)
+
+# The write-up. Built out of tree, then the finished PDF is copied back
+# into doc/ -- the checked-in PDF is this repo's product (CLAUDE.md T9).
+# The two dataflow diagrams are generated from .dot sources with graphviz.
+DOCB   := $(BUILD)/doc
+DOCPDF := $(DOCB)/sha256.pdf
+TEXRUN := cd $(DOCB) && TEXINPUTS=$(CURDIR)/doc: BIBINPUTS=$(CURDIR)/doc: \
+          pdflatex -interaction=nonstopmode sha256
+
+doc: $(DOCPDF)
+	cp $(DOCPDF) doc/sha256.pdf
+
+$(DOCB):
+	mkdir -p $(DOCB)
+
+$(DOCB)/schedule.pdf: doc/schedule.dot | $(DOCB)
+	dot -Tpdf $< -o $@
+
+$(DOCB)/round.pdf: doc/round.dot | $(DOCB)
+	dot -Tpdf $< -o $@
+
+$(DOCPDF): doc/sha256.tex doc/refs.bib $(DOCB)/schedule.pdf $(DOCB)/round.pdf | $(DOCB)
+	$(TEXRUN)
+	cd $(DOCB) && BIBINPUTS=$(CURDIR)/doc: bibtex sha256
+	$(TEXRUN)
+	$(TEXRUN)
 
 clean:
 	rm -rf $(BUILD)
